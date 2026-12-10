@@ -5,7 +5,7 @@
 
 pkgname=activitywatch-bin
 pkgver='0.14.3'
-pkgrel=1
+pkgrel=2
 epoch=
 pkgdesc="Track how you spend time on your computer. Simple, extensible, no third parties."
 arch=('x86_64')
@@ -19,6 +19,9 @@ depends=(
     #'gtk3'
     #'openssl-1.0'
 )
+# Prebuilt binaries: nothing to strip, no debug symbols to split out (makepkg's default
+# 'debug' otherwise runs gdb-add-index on every bundled file and builds an empty -debug package).
+options=('!strip' '!debug')
 source=("https://github.com/ActivityWatch/activitywatch/releases/download/v${pkgver}/activitywatch-v${pkgver}-linux-x86_64.zip")
 md5sums=('d4b117a65f8f5eb5e7649ff6220c079b')
 
