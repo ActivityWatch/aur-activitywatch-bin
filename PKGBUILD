@@ -4,9 +4,8 @@
 # PRs welcome at: https://github.com/ActivityWatch/aur-activitywatch-bin
 
 pkgname=activitywatch-bin
-pkgver='0.14.4'
+pkgver=0.14.4
 pkgrel=1
-epoch=
 pkgdesc="Track how you spend time on your computer. Simple, extensible, no third parties."
 arch=('x86_64')
 url="https://github.com/ActivityWatch/activitywatch"
