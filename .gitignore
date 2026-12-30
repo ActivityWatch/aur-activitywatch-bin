@@ -1,4 +1,14 @@
-pkg
-src
+*.tar
+*.tar.*
+*.jar
+*.exe
+*.msi
+*.deb
 *.zip
-*.tar*
+*.tgz
+*.log
+*.log.*
+*.sig
+
+pkg/
+src/
