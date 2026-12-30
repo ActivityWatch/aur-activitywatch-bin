@@ -1,0 +1,150 @@
+name: Publish to AUR
+
+# Keeps the AUR package at the latest stable ActivityWatch release:
+# bump PKGBUILD if there is a newer release, build and install it on Arch,
+# commit the bump here, then push PKGBUILD and .SRCINFO to the AUR.
+# This file is the same in aur-activitywatch-bin and aur-activitywatch-tauri-bin.
+
+on:
+  schedule:
+    - cron: '17 * * * *'
+  workflow_dispatch:
+  push:
+    branches: [master]
+  pull_request: # build and install only
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || 'publish' }}
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    container: archlinux:latest
+    outputs:
+      needed: ${{ steps.check.outputs.needed }}
+      pkgname: ${{ steps.check.outputs.pkgname }}
+      version: ${{ steps.check.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install tools
+        run: pacman -Syu --noconfirm --needed base-devel jq pacman-contrib
+
+      - name: Check for something to publish
+        id: check
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          source ./PKGBUILD
+          bumped=false
+          needed=true
+          # A pull request is tested as it is
+          if [ "$GITHUB_EVENT_NAME" != pull_request ]; then
+            # "latest" is never a draft or a prerelease
+            tag=$(curl -fsS --retry 3 -H "Authorization: Bearer $GH_TOKEN" \
+              https://api.github.com/repos/ActivityWatch/activitywatch/releases/latest | jq -r .tag_name)
+            if ! [[ "$tag" =~ ^v[0-9]+(\.[0-9]+)+$ ]]; then
+              echo "::error::Unexpected release tag: $tag"
+              exit 1
+            fi
+            if [ "$(vercmp "${tag#v}" "$pkgver")" -gt 0 ]; then
+              sed -i -e "s/^pkgver=.*/pkgver='${tag#v}'/" -e 's/^pkgrel=.*/pkgrel=1/' PKGBUILD
+              source ./PKGBUILD
+              bumped=true
+            fi
+            aur=$(curl -fsS --retry 3 "https://aur.archlinux.org/rpc/v5/info?arg[]=$pkgname" -g \
+              | jq -r 'if .type == "error" then error(.error) else .results[0].Version // "0" end')
+            echo "Here: $pkgver-$pkgrel, on the AUR: $aur"
+            [ "$(vercmp "${epoch:+$epoch:}$pkgver-$pkgrel" "$aur")" -gt 0 ] || needed=false
+          fi
+          {
+            echo "bumped=$bumped"
+            echo "needed=$needed"
+            echo "pkgname=$pkgname"
+            echo "version=$pkgver-$pkgrel"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Build
+        if: steps.check.outputs.needed == 'true'
+        shell: bash
+        env:
+          BUMPED: ${{ steps.check.outputs.bumped }}
+        run: |
+          set -euo pipefail
+          useradd -m builder # makepkg refuses to run as root
+          echo 'builder ALL=(ALL) NOPASSWD: ALL' > /etc/sudoers.d/builder
+          chown -R builder .
+          if [ "$BUMPED" = true ]; then
+            runuser -u builder -- updpkgsums
+          fi
+          runuser -u builder -- makepkg --syncdeps --noconfirm
+          runuser -u builder -- makepkg --printsrcinfo > .SRCINFO
+
+      - name: Install and check the commands
+        if: steps.check.outputs.needed == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          pacman -U --noconfirm ./*.pkg.tar.*
+          ls -l /usr/bin/aw-*
+          broken=$(find /usr/bin -name 'aw-*' -xtype l)
+          if [ -n "$broken" ]; then
+            echo "::error::Broken links: $broken"
+            exit 1
+          fi
+
+      - uses: actions/upload-artifact@v7
+        if: steps.check.outputs.needed == 'true'
+        with:
+          name: package-files
+          include-hidden-files: true
+          if-no-files-found: error
+          path: |
+            PKGBUILD
+            .SRCINFO
+
+  publish:
+    needs: build
+    if: >-
+      needs.build.outputs.needed == 'true'
+      && github.event_name != 'pull_request'
+      && github.ref == 'refs/heads/master'
+      && github.repository_owner == 'ActivityWatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: package-files
+
+      - name: Commit the bump
+        env:
+          VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          git add PKGBUILD .SRCINFO
+          if ! git diff --cached --quiet; then
+            git config user.name 'github-actions[bot]'
+            git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+            git commit -m "build: update to $VERSION"
+            git push
+          fi
+
+      - name: Publish to AUR
+        uses: KSXGitHub/github-actions-deploy-aur@084b0d9b15415bf9cdb65d44dad1efe37a354050 # v4.2.0
+        with:
+          pkgname: ${{ needs.build.outputs.pkgname }}
+          pkgbuild: ./PKGBUILD
+          commit_username: 'github-actions[bot]'
+          commit_email: '41898282+github-actions[bot]@users.noreply.github.com'
+          ssh_private_key: ${{ secrets.AUR_SSH_PRIVATE_KEY }}
+          commit_message: "Update to ${{ needs.build.outputs.version }}"
