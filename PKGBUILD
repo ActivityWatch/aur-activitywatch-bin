@@ -4,7 +4,7 @@
 # PRs welcome at: https://github.com/ActivityWatch/aur-activitywatch-bin
 
 pkgname=activitywatch-bin
-pkgver='0.14.4'
+pkgver='0.14.6'
 pkgrel=1
 epoch=
 pkgdesc="Track how you spend time on your computer. Simple, extensible, no third parties."
@@ -23,7 +23,7 @@ depends=(
 # 'debug' otherwise runs gdb-add-index on every bundled file and builds an empty -debug package).
 options=('!strip' '!debug')
 source=("https://github.com/ActivityWatch/activitywatch/releases/download/v${pkgver}/activitywatch-v${pkgver}-linux-x86_64.zip")
-md5sums=('a712224e086a22f77d82fc2d13aec35f')
+sha256sums=('fe80a9627b3eeb9956e7fb1c55aedbb64b8d9c30393bb9cb596715ec2b9f64c1')
 
 package() {
     # Install into /opt/activitywatch
