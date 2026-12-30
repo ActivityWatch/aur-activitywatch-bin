@@ -23,7 +23,7 @@ depends=(
 # 'debug' otherwise runs gdb-add-index on every bundled file and builds an empty -debug package).
 options=('!strip' '!debug')
 source=("https://github.com/ActivityWatch/activitywatch/releases/download/v${pkgver}/activitywatch-v${pkgver}-linux-x86_64.zip")
-md5sums=('09f78be05323b805a477fe5e33c7d0e5')
+sha256sums=('fe80a9627b3eeb9956e7fb1c55aedbb64b8d9c30393bb9cb596715ec2b9f64c1')
 
 package() {
     # Install into /opt/activitywatch
